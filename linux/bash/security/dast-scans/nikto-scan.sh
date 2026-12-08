@@ -16,8 +16,12 @@ require_docker
 IMAGE="local/nikto"
 ensure_git_image "$IMAGE" https://github.com/sullo/nikto.git nikto
 
+NIKTO_HEADER=()
+[[ -n "${BYPASS_HEADER:-}" ]] && NIKTO_HEADER=(-Add-header "$BYPASS_HEADER")
+
 docker run --rm "${USER_ARGS[@]}" -v "$OUT_DIR":/tmp/out "$IMAGE" \
   -h "$TARGET" -o /tmp/out/nikto.json \
+  ${NIKTO_HEADER[@]+"${NIKTO_HEADER[@]}"} \
   ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
 
 echo "Nikto report: $OUT_DIR/nikto.json"
