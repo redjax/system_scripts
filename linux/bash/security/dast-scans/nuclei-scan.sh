@@ -89,6 +89,31 @@ fi
 init_output nuclei
 REPORT="$(report_name nuclei "$OUTPUT_FORMAT")"
 
+## Make a test request
+if [[ "${NUCLEI_SKIP_PREFLIGHT:-0}" != "1" ]]; then
+  echo "==> Preflight: one request through Nuclei with the same headers"
+
+  PRE_OUT="$(docker run --rm --user "$(id -u):$(id -g)" -e HOME=/home/nuclei \
+    -v "$HOME_DIR":/home/nuclei "$IMAGE" \
+    -u "$TARGET" -id tech-detect -severity info -jsonl -silent -duc -ni \
+    ${NUCLEI_HEADER[@]+"${NUCLEI_HEADER[@]}"} 2>/dev/null || true)"
+
+  PRE_STATUS="$(grep -oE '"response":"HTTP/[0-9.]+ [0-9]{3}' <<<"$PRE_OUT" \
+    | head -1 | grep -oE '[0-9]{3}$' || true)"
+
+  case "$PRE_STATUS" in
+    "")
+      echo "Warning: preflight got no response from the tech-detect template; cannot confirm access." >&2
+      ;;
+    401|403|429|503)
+      errexit "preflight got HTTP $PRE_STATUS from $TARGET; the scan would be blocked. Fix access first (set NUCLEI_SKIP_PREFLIGHT=1 to override)."
+      ;;
+    *)
+      echo "==> Preflight OK (HTTP $PRE_STATUS)"
+      ;;
+  esac
+fi
+
 case "$OUTPUT_FORMAT" in
   jsonl)
     NUCLEI_OUT=(-jsonl -o "/out/$REPORT")
@@ -108,4 +133,8 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/home/nuclei \
   ${NUCLEI_HEADER[@]+"${NUCLEI_HEADER[@]}"} \
   ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
 
-echo "Nuclei results: $TOOL_DIR/$REPORT"
+if [[ -s "$TOOL_DIR/$REPORT" ]]; then
+  echo "Nuclei results: $TOOL_DIR/$REPORT"
+else
+  echo "Nuclei found 0 matches (no report content). Check for blocking before assuming the site is clean."
+fi
