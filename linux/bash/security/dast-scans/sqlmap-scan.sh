@@ -7,6 +7,8 @@ SCRIPT_DESC="SQL injection scan with sqlmap (built locally from source, run in D
 REBUILD_DESC="Re-clone the repo and rebuild the image without cache"
 EXAMPLE_EXTRA="--level 2 --risk 1"
 SUPPORTS_HEADERS=1
+DEFAULT_FORMAT=native
+SUPPORTED_FORMATS="native"
 
 source "$SCRIPT_DIR/lib/common.sh"
 
@@ -33,11 +35,12 @@ EOF
 
 ensure_git_image "$IMAGE" https://github.com/sqlmapproject/sqlmap.git sqlmap "$DOCKERFILE"
 
-mkdir -p "$OUT_DIR/sqlmap"
+init_output sqlmap
+RUN_DIR_NAME="${RUN_ID}_sqlmap"
 
-docker run --rm "${USER_ARGS[@]}" -v "$OUT_DIR/sqlmap":/out "$IMAGE" \
-  -u "$TARGET" --crawl=3 --forms --batch --output-dir=/out \
+docker run --rm "${USER_ARGS[@]}" -v "$TOOL_DIR":/out "$IMAGE" \
+  -u "$TARGET" --crawl=3 --forms --batch --output-dir="/out/$RUN_DIR_NAME" \
   ${SQLMAP_HEADER[@]+"${SQLMAP_HEADER[@]}"} \
   ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
 
-echo "sqlmap results: $OUT_DIR/sqlmap"
+echo "sqlmap results: $TOOL_DIR/$RUN_DIR_NAME"

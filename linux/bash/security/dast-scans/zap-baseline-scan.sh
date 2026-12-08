@@ -7,6 +7,8 @@ SCRIPT_DESC="Passive ZAP baseline scan (official Docker image)"
 REBUILD_DESC="Pull the latest ZAP image"
 EXAMPLE_EXTRA="-m 5 -j"
 SUPPORTS_HEADERS=0
+DEFAULT_FORMAT=xml
+SUPPORTED_FORMATS="xml json html"
 
 source "$SCRIPT_DIR/lib/common.sh"
 
@@ -16,7 +18,6 @@ require_docker
 IMAGE="ghcr.io/zaproxy/zaproxy:stable"
 ensure_pulled_image "$IMAGE"
 
-chmod a+w "$OUT_DIR"
 rc=0
 
 ZAP_HEADER=()
@@ -29,10 +30,26 @@ if [[ -n "${SCAN_BYPASS_TOKEN:-}" ]]; then
 -config replacer.full_list(0).replacement=$SCAN_BYPASS_TOKEN")
 fi
 
-docker run --rm -v "$OUT_DIR":/zap/wrk/:rw -t "$IMAGE" \
-  zap-baseline.py -t "$TARGET" -r zap-baseline.html -J zap-baseline.json \
+init_output zap-baseline
+
+case "$OUTPUT_FORMAT" in
+  xml)
+    ZAP_FMT_FLAG=-x
+    ;;
+  json)
+    ZAP_FMT_FLAG=-J
+    ;;
+  html)
+    ZAP_FMT_FLAG=-r
+    ;;
+esac
+
+REPORT="$(report_name zap-baseline "$OUTPUT_FORMAT")"
+
+docker run --rm -v "$TOOL_DIR":/zap/wrk/:rw -t "$IMAGE" \
+  zap-baseline.py -t "$TARGET" "$ZAP_FMT_FLAG" "$REPORT" \
   ${ZAP_HEADER[@]+"${ZAP_HEADER[@]}"} \
   ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} || rc=$?
 
-echo "ZAP baseline reports in: $OUT_DIR (exit code $rc)"
+echo "ZAP baseline report: $TOOL_DIR/$REPORT (exit code $rc)"
 exit 0

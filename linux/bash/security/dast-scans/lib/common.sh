@@ -8,23 +8,28 @@ HEADERS=()
 EXTRA_ARGS=()
 HEADER_ARGS=()
 SUPPORTS_HEADERS="${SUPPORTS_HEADERS:-0}"
+OUTPUT_FORMAT=""
+DEFAULT_FORMAT="${DEFAULT_FORMAT:-json}"
+SUPPORTED_FORMATS="${SUPPORTED_FORMATS:-json}"
+RUN_ID="$(date +%Y-%m-%d_%H%M%S)"
 
 usage() {
   local header_line=""
 
   if [[ "$SUPPORTS_HEADERS" == "1" ]]; then
     header_line="  -H, --header <h>         Header sent with every request, e.g. \"Authorization: Bearer ...\"
-                           (optional; repeatable)"
+                  (optional; repeatable)"
   fi
 
   cat <<EOF
 $SCRIPT_NAME - $SCRIPT_DESC
 
-Usage: $SCRIPT_NAME -t <url> [-o <dir>] [--rebuild] [-- <tool options>]
+Usage: $SCRIPT_NAME -t <url> [-o <dir>] [-f <format>] [--rebuild] [-- <tool options>]
 
 Options:
   -t, --target     <url>   Target site to scan (required)
   -o, --output-dir <dir>   Directory for results (default: ./scan-results)
+  -f, --format     <fmt>   Report format: $SUPPORTED_FORMATS (default: $DEFAULT_FORMAT)
       --rebuild            $REBUILD_DESC
 ${header_line:+$header_line
 }  -h, --help               Show this help. To print a tool's help, use '-- --help'
@@ -57,6 +62,12 @@ parse_args() {
         OUT_DIR="$2"
         shift 2
         ;;
+      -f|--format)
+        [[ $# -ge 2 ]] || errexit "$1 requires a value"
+
+        OUTPUT_FORMAT="$2"
+        shift 2
+        ;;
       -H|--header)
         [[ $# -ge 2 ]] || errexit "$1 requires a value"
 
@@ -81,6 +92,11 @@ parse_args() {
 
   [[ -n "$TARGET" ]] || { usage >&2; errexit "--target is required"; }
 
+  OUTPUT_FORMAT="${OUTPUT_FORMAT:-$DEFAULT_FORMAT}"
+  if [[ " $SUPPORTED_FORMATS " != *" $OUTPUT_FORMAT "* ]]; then
+    errexit "$SCRIPT_NAME supports formats: $SUPPORTED_FORMATS (got '$OUTPUT_FORMAT')"
+  fi
+
   if [[ ${#HEADERS[@]} -gt 0 && "$SUPPORTS_HEADERS" != "1" ]]; then
     echo "Warning: $SCRIPT_NAME does not support --header; ignoring it." >&2
     echo "         Pass tool-specific auth options after -- instead." >&2
@@ -92,7 +108,9 @@ parse_args() {
 
   if [[ -n "${SCAN_BYPASS_TOKEN:-}" ]]; then
     BYPASS_HEADER="X-Scan-Bypass: $SCAN_BYPASS_TOKEN"
-    [[ "$SUPPORTS_HEADERS" == "1" ]] && HEADERS+=("$BYPASS_HEADER")
+    if [[ "$SUPPORTS_HEADERS" == "1" ]]; then
+      HEADERS+=("$BYPASS_HEADER")
+    fi
   fi
 
   mkdir -p "$OUT_DIR"
@@ -140,8 +158,12 @@ ensure_git_image() {
   echo "==> Building $image"
   local flags=()
 
-  [[ $REBUILD -eq 1 ]] && flags+=(--no-cache)
-  [[ -n "$dockerfile" ]] && flags+=(-f "$dockerfile")
+  if [[ $REBUILD -eq 1 ]]; then
+    flags+=(--no-cache)
+  fi
+  if [[ -n "$dockerfile" ]]; then
+    flags+=(-f "$dockerfile")
+  fi
 
   docker build ${flags[@]+"${flags[@]}"} -t "$image" "$repo_dir"
 }
@@ -155,6 +177,16 @@ ensure_pulled_image() {
     echo "==> Pulling $image"
     docker pull "$image"
   fi
+}
+
+init_output() {
+  TOOL_DIR="$OUT_DIR/$1"
+  mkdir -p "$TOOL_DIR"
+  chmod a+w "$TOOL_DIR"
+}
+
+report_name() {
+  echo "${RUN_ID}_$1.$2"
 }
 
 USER_ARGS=(--user "$(id -u):$(id -g)" -e HOME=/tmp)
