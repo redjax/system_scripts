@@ -12,7 +12,11 @@ source "$SCRIPT_DIR/lib/common.sh"
 
 parse_args "$@"
 require_docker
-build_header_args -H
+
+NUCLEI_HEADER=()
+for h in ${HEADERS[@]+"${HEADERS[@]}"}; do
+  NUCLEI_HEADER+=(-H "$h")
+done
 
 IMAGE="projectdiscovery/nuclei:latest"
 ensure_pulled_image "$IMAGE"
@@ -26,7 +30,7 @@ mkdir -p "$HOME_DIR"
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/home/nuclei \
   -v "$HOME_DIR":/home/nuclei -v "$OUT_DIR":/out "$IMAGE" \
   -u "$TARGET" -severity low,medium,high,critical -jsonl -o /out/nuclei.jsonl \
-  ${HEADER_ARGS[@]+"${HEADER_ARGS[@]}"} \
+  ${NUCLEI_HEADER[@]+"${NUCLEI_HEADER[@]}"} \
   ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
 
 echo "Nuclei results: $OUT_DIR/nuclei.jsonl"
