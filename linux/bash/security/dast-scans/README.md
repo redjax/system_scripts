@@ -56,8 +56,23 @@ All scripts require a target URL (`-t/--target http(s)://example.com`). You can 
 
 ```shell
 ./wapiti-scan.sh -t https://staging.example.com -- \
-  --form-url [https://staging.example.com/login](https://staging.example.com/login) \
+  --form-url https://staging.example.com \
   --form-data "username=admin&password=secret"
+```
+
+## sqlmap
+
+[sqlmap](https://github.com/sqlmapproject/sqlmap) is a dedicated SQL injection tool. It detects injection flaws in parameters and forms, and it can also exploit them. By default the script crawls the site to depth 3, tests the forms it finds, and runs without prompts. It sends real injection payloads, so use staging only. The repo has no Dockerfile, so the script writes a small one and builds the image the first time it runs.
+
+### Examples
+
+```shell
+./sqlmap-scan.sh -t ttps://staging.example.com
+```
+
+```shell
+./sqlmap-scan.sh -t ttps://staging.example.com \
+  -H "Authorization: Bearer $TOKEN" -- --level 2 --risk 1
 ```
 
 ## ZAP
