@@ -108,7 +108,7 @@ require_docker() {
 }
 
 ensure_git_image() {
-  local image="$1" repo_url="$2" name="$3"
+  local image="$1" repo_url="$2" name="$3" dockerfile="${4:-}"
   local repo_dir="$CACHE_DIR/$name"
 
   mkdir -p "$CACHE_DIR"
@@ -131,10 +131,10 @@ ensure_git_image() {
   fi
 
   echo "==> Building $image"
-
   local flags=()
 
   [[ $REBUILD -eq 1 ]] && flags+=(--no-cache)
+  [[ -n "$dockerfile" ]] && flags+=(-f "$dockerfile")
 
   docker build ${flags[@]+"${flags[@]}"} -t "$image" "$repo_dir"
 }
