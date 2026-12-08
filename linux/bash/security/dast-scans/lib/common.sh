@@ -88,6 +88,13 @@ parse_args() {
     HEADERS=()
   fi
 
+  BYPASS_HEADER=""
+
+  if [[ -n "${SCAN_BYPASS_TOKEN:-}" ]]; then
+    BYPASS_HEADER="X-Scan-Bypass: $SCAN_BYPASS_TOKEN"
+    [[ "$SUPPORTS_HEADERS" == "1" ]] && HEADERS+=("$BYPASS_HEADER")
+  fi
+
   mkdir -p "$OUT_DIR"
   OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 }
