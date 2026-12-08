@@ -38,6 +38,14 @@ In one terminal, run `python ./start_local_listener.py`, then in another termina
 
 Nikto is a pretty aggressive scanner, you are more likely to run into blocks with it than the other scanners. You can pass values like `-- -Plugins tests` to limit which tests run, and `-- -Pause 1` to add pauses between requests (which will also make the scan take significantly longer).
 
+A good scan to run is:
+
+```shell
+./nuclei-scan.sh -t "${TARGET}" --severity info,low,medium,high,critical -- -rl 10 -c 5 -bs 1 -ni -duc -sresp -srd /out/responses -rd X-Scan-Bypass
+```
+
+It runs a scan at a low speed and saves every request/response for review.
+
 ### Examples
 
 ```shell
