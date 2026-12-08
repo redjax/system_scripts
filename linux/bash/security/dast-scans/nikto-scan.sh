@@ -5,6 +5,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_NAME="$(basename "$0")"
 SCRIPT_DESC="Web server scan with Nikto (built locally from source, run in Docker)"
 REBUILD_DESC="Re-clone the repo and rebuild the image without cache"
+EXAMPLE_EXTRA="-Tuning 123 -ssl"
+SUPPORTS_HEADERS=0
 
 source "$SCRIPT_DIR/lib/common.sh"
 
@@ -15,6 +17,7 @@ IMAGE="local/nikto"
 ensure_git_image "$IMAGE" https://github.com/sullo/nikto.git nikto
 
 docker run --rm "${USER_ARGS[@]}" -v "$OUT_DIR":/tmp/out "$IMAGE" \
-  -h "$TARGET" -o /tmp/out/nikto.json
+  -h "$TARGET" -o /tmp/out/nikto.json \
+  ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
 
 echo "Nikto report: $OUT_DIR/nikto.json"
