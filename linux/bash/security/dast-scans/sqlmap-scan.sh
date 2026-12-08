@@ -12,7 +12,11 @@ source "$SCRIPT_DIR/lib/common.sh"
 
 parse_args "$@"
 require_docker
-build_header_args -H
+
+SQLMAP_HEADER=()
+for h in ${HEADERS[@]+"${HEADERS[@]}"}; do
+  SQLMAP_HEADER+=(-H "$h")
+done
 
 IMAGE="local/sqlmap"
 DOCKERFILE="$CACHE_DIR/sqlmap.Dockerfile"
@@ -33,7 +37,7 @@ mkdir -p "$OUT_DIR/sqlmap"
 
 docker run --rm "${USER_ARGS[@]}" -v "$OUT_DIR/sqlmap":/out "$IMAGE" \
   -u "$TARGET" --crawl=3 --forms --batch --output-dir=/out \
-  ${HEADER_ARGS[@]+"${HEADER_ARGS[@]}"} \
+  ${SQLMAP_HEADER[@]+"${SQLMAP_HEADER[@]}"} \
   ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
 
 echo "sqlmap results: $OUT_DIR/sqlmap"
