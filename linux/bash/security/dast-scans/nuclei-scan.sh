@@ -3,8 +3,10 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_NAME="$(basename "$0")"
-SCRIPT_DESC="Template-based scan with Nuclei (official Docker image)"
-REBUILD_DESC="Pull the latest image and refresh templates"
+SCRIPT_DESC="Template-based scan with Nuclei (built from source so -H keeps '#' in values)
+  Extra option: --severity <list>  Comma-separated severities to run
+                                   (default: low,medium,high,critical)"
+REBUILD_DESC="Re-clone the repo, rebuild the image without cache, refresh templates"
 EXAMPLE_EXTRA="-rl 25 -c 10 -tags exposure,misconfig"
 SUPPORTS_HEADERS=1
 DEFAULT_FORMAT=jsonl
@@ -12,7 +14,43 @@ SUPPORTED_FORMATS="jsonl json sarif"
 
 source "$SCRIPT_DIR/lib/common.sh"
 
-parse_args "$@"
+SEVERITY="low,medium,high,critical"
+PASSTHRU=()
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --severity)
+      [[ $# -ge 2 ]] || errexit "--severity requires a value"
+      SEVERITY="$2"
+      shift 2
+      ;;
+    --severity=*)
+      SEVERITY="${1#--severity=}"
+      shift
+      ;;
+    --)
+      PASSTHRU+=("$@")
+      break
+      ;;
+    *)
+      PASSTHRU+=("$1")
+      shift
+      ;;
+  esac
+done
+
+SEVERITY="${SEVERITY,,}"
+[[ -n "$SEVERITY" ]] || errexit "--severity cannot be empty"
+
+IFS=',' read -ra SEV_LIST <<< "$SEVERITY"
+for s in "${SEV_LIST[@]}"; do
+  case "$s" in
+    info|low|medium|high|critical|unknown) ;;
+    *) errexit "invalid severity '$s' (valid: info, low, medium, high, critical, unknown)" ;;
+  esac
+done
+
+parse_args ${PASSTHRU[@]+"${PASSTHRU[@]}"}
 require_docker
 
 NUCLEI_HEADER=()
@@ -20,8 +58,26 @@ for h in ${HEADERS[@]+"${HEADERS[@]}"}; do
   NUCLEI_HEADER+=(-H "$h")
 done
 
-IMAGE="projectdiscovery/nuclei:latest"
-ensure_pulled_image "$IMAGE"
+IMAGE="local/nuclei"
+DOCKERFILE="$CACHE_DIR/nuclei.Dockerfile"
+
+mkdir -p "$CACHE_DIR"
+
+cat > "$DOCKERFILE" <<'EOF'
+FROM golang:1-bookworm AS build
+WORKDIR /src
+COPY . .
+RUN go build -o /out/nuclei ./cmd/nuclei
+
+FROM debian:bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=build /out/nuclei /usr/local/bin/nuclei
+ENTRYPOINT ["nuclei"]
+EOF
+
+ensure_git_image "$IMAGE" https://github.com/projectdiscovery/nuclei.git nuclei "$DOCKERFILE"
 
 HOME_DIR="$CACHE_DIR/nuclei-home"
 mkdir -p "$HOME_DIR"
@@ -47,7 +103,7 @@ esac
 
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/home/nuclei \
   -v "$HOME_DIR":/home/nuclei -v "$TOOL_DIR":/out "$IMAGE" \
-  -u "$TARGET" -severity low,medium,high,critical \
+  -u "$TARGET" -severity "$SEVERITY" \
   "${NUCLEI_OUT[@]}" \
   ${NUCLEI_HEADER[@]+"${NUCLEI_HEADER[@]}"} \
   ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
