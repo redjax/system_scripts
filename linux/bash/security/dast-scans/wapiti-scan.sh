@@ -7,6 +7,8 @@ SCRIPT_DESC="Crawl and fuzz scan with Wapiti (built locally from source, run in 
 REBUILD_DESC="Re-clone the repo and rebuild the image without cache"
 EXAMPLE_EXTRA="--scope folder --module sql,xss"
 SUPPORTS_HEADERS=1
+DEFAULT_FORMAT=json
+SUPPORTED_FORMATS="json html xml txt csv"
 
 source "$SCRIPT_DIR/lib/common.sh"
 
@@ -21,11 +23,12 @@ done
 IMAGE="local/wapiti"
 ensure_git_image "$IMAGE" https://github.com/wapiti-scanner/wapiti.git wapiti
 
-mkdir -p "$OUT_DIR/wapiti"
+init_output wapiti
+REPORT="$(report_name wapiti "$OUTPUT_FORMAT")"
 
-docker run --rm "${USER_ARGS[@]}" -v "$OUT_DIR/wapiti":/out "$IMAGE" \
-  -u "$TARGET" -f html -o /out \
+docker run --rm "${USER_ARGS[@]}" -v "$TOOL_DIR":/out "$IMAGE" \
+  -u "$TARGET" -f "$OUTPUT_FORMAT" -o "/out/$REPORT" \
   ${WAPITI_HEADER[@]+"${WAPITI_HEADER[@]}"} \
   ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
 
-echo "Wapiti report: $OUT_DIR/wapiti"
+echo "Wapiti report: $TOOL_DIR/$REPORT"
