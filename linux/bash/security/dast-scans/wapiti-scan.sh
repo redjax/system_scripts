@@ -12,7 +12,11 @@ source "$SCRIPT_DIR/lib/common.sh"
 
 parse_args "$@"
 require_docker
-build_header_args -H
+
+WAPITI_HEADER=()
+for h in ${HEADERS[@]+"${HEADERS[@]}"}; do
+  WAPITI_HEADER+=(-H "$h")
+done
 
 IMAGE="local/wapiti"
 ensure_git_image "$IMAGE" https://github.com/wapiti-scanner/wapiti.git wapiti
@@ -21,7 +25,7 @@ mkdir -p "$OUT_DIR/wapiti"
 
 docker run --rm "${USER_ARGS[@]}" -v "$OUT_DIR/wapiti":/out "$IMAGE" \
   -u "$TARGET" -f html -o /out \
-  ${HEADER_ARGS[@]+"${HEADER_ARGS[@]}"} \
+  ${WAPITI_HEADER[@]+"${WAPITI_HEADER[@]}"} \
   ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
 
 echo "Wapiti report: $OUT_DIR/wapiti"
