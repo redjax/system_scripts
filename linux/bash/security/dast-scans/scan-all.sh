@@ -11,9 +11,10 @@ SCHEME="https"
 
 usage() {
   cat <<EOF
-$SCRIPT_NAME - run several scanners against every domain in a file
+Run several scanners against every domain in a file.
 
-Usage: $SCRIPT_NAME -f <domains.txt> [-s "<scanners>"] [-o <dir>] [--scheme https|http]
+Usage:
+  $SCRIPT_NAME -f <domains.txt> [-s "<scanners>"] [-o <dir>] [--scheme https|http]
 
 Options:
   -f, --file <file>      Text file with one domain or URL per line (# comments allowed)
@@ -27,14 +28,37 @@ SCAN_BYPASS_TOKEN, if exported, is passed to every scanner as a request header, 
 EOF
 }
 
+need_value() {
+  [[ $# -ge 2 && -n "$2" ]] || { echo "Error: $1 requires a value" >&2; exit 1; }
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    -f|--file)       DOMAINS_FILE="${2:-}"; shift 2 ;;
-    -s|--scanners)   SCANNERS="${2:-}"; shift 2 ;;
-    -o|--output-dir) OUT_DIR="${2:-}"; shift 2 ;;
-    --scheme)        SCHEME="${2:-}"; shift 2 ;;
-    -h|--help)       usage; exit 0 ;;
-    *) usage >&2; echo "Unknown option: $1" >&2; exit 1 ;;
+    -f|--file)
+      DOMAINS_FILE="${2:-}"
+      shift 2
+      ;;
+    -s|--scanners)
+      SCANNERS="${2:-}"
+      shift 2
+      ;;
+    -o|--output-dir)
+      OUT_DIR="${2:-}"
+      shift 2
+      ;;
+    --scheme)
+      SCHEME="${2:-}"
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      usage >&2
+      echo "Unknown option: $1" >&2
+      exit 1
+      ;;
   esac
 done
 
