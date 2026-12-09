@@ -36,7 +36,7 @@ EOF
 ensure_git_image "$IMAGE" https://github.com/sqlmapproject/sqlmap.git sqlmap "$DOCKERFILE"
 
 init_output sqlmap
-RUN_DIR_NAME="${RUN_ID}_sqlmap"
+RUN_DIR_NAME="${RUN_ID}_${TARGET_SLUG}-sqlmap"
 
 docker run --rm "${USER_ARGS[@]}" -v "$TOOL_DIR":/out "$IMAGE" \
   -u "$TARGET" --crawl=3 --forms --batch --output-dir="/out/$RUN_DIR_NAME" \
