@@ -91,6 +91,7 @@ parse_args() {
   done
 
   [[ -n "$TARGET" ]] || { usage >&2; errexit "--target is required"; }
+  TARGET_SLUG="$(target_slug "$TARGET")"
 
   OUTPUT_FORMAT="${OUTPUT_FORMAT:-$DEFAULT_FORMAT}"
   if [[ " $SUPPORTED_FORMATS " != *" $OUTPUT_FORMAT "* ]]; then
@@ -185,8 +186,14 @@ init_output() {
   chmod a+w "$TOOL_DIR"
 }
 
+target_slug() {
+  local s="${1#*://}"
+  s="${s%%[/?#]*}"
+  echo "${s//[^A-Za-z0-9._-]/_}"
+}
+
 report_name() {
-  echo "${RUN_ID}_$1.$2"
+  echo "${RUN_ID}_${TARGET_SLUG}-$1.$2"
 }
 
 USER_ARGS=(--user "$(id -u):$(id -g)" -e HOME=/tmp)
