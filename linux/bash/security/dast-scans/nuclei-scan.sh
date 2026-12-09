@@ -104,6 +104,7 @@ if [[ "${NUCLEI_SKIP_PREFLIGHT:-0}" != "1" ]]; then
   PRE_OUT="$(docker run --rm --user "$(id -u):$(id -g)" -e HOME=/home/nuclei \
     -v "$HOME_DIR":/home/nuclei "$IMAGE" \
     -u "$TARGET" -id tech-detect -severity info -jsonl -silent -duc -ni \
+    -ud "$TEMPLATES_IN_CONTAINER" \
     ${NUCLEI_HEADER[@]+"${NUCLEI_HEADER[@]}"} 2>/dev/null || true)"
 
   PRE_STATUS="$(grep -oE '"response":"HTTP/[0-9.]+ [0-9]{3}' <<<"$PRE_OUT" \
@@ -137,6 +138,7 @@ esac
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/home/nuclei \
   -v "$HOME_DIR":/home/nuclei -v "$TOOL_DIR":/out "$IMAGE" \
   -u "$TARGET" -severity "$SEVERITY" \
+  -ud "$TEMPLATES_IN_CONTAINER" \
   "${NUCLEI_OUT[@]}" \
   ${NUCLEI_HEADER[@]+"${NUCLEI_HEADER[@]}"} \
   ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
