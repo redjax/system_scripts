@@ -80,10 +80,18 @@ EOF
 ensure_git_image "$IMAGE" https://github.com/projectdiscovery/nuclei.git nuclei "$DOCKERFILE"
 
 HOME_DIR="$CACHE_DIR/nuclei-home"
+TEMPLATES_IN_CONTAINER="/home/nuclei/nuclei-templates"
 mkdir -p "$HOME_DIR"
 
 if [[ $REBUILD -eq 1 ]]; then
-  rm -rf "$HOME_DIR/nuclei-templates"
+  rm -rf "$HOME_DIR/nuclei-templates" "$HOME_DIR/.local/share/nuclei/nuclei-templates"
+fi
+
+if [[ -z "$(find "$HOME_DIR/nuclei-templates" -name '*.yaml' -print -quit 2>/dev/null)" ]]; then
+  echo "==> Installing nuclei templates"
+  docker run --rm --user "$(id -u):$(id -g)" -e HOME=/home/nuclei \
+    -v "$HOME_DIR":/home/nuclei "$IMAGE" \
+    -ut -ud "$TEMPLATES_IN_CONTAINER"
 fi
 
 init_output nuclei
