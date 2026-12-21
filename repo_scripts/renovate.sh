@@ -9,7 +9,7 @@ LOG_LEVEL="info"
 RENOVATE_ARGS=()
 
 usage() {
-  cat <<'EOF'
+  cat << 'EOF'
 Usage: renovate.sh [OPTIONS] [RENOVATE_OPTIONS]
 
 Run Renovate locally using Docker.
@@ -35,7 +35,7 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    -h|--help)
+    -h | --help)
       usage
       exit 0
       ;;
