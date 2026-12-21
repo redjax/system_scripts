@@ -29,3 +29,23 @@ tasks:
     desc: Analyze repository code with tokei
     cmds:
       - ./repo_scripts/analysis/run-tokei.sh {{.CLI_ARGS}}
+
+  ############
+  # Renovate #
+  ############
+
+  renovate:
+    desc: Run Renovate dry-run with debug logging
+    cmds:
+      - ./repo_scripts/renovate.sh --log-level debug
+
+  renovate:check:
+    desc: Check for dependency updates (dry-run)
+    cmds:
+      - task: renovate
+
+  renovate:apply:
+    desc: Apply dependency updates
+    cmds:
+      - echo "[ERROR] Local Renovate platform does not support applying updates."
+      - exit 1
