@@ -49,3 +49,22 @@ tasks:
     cmds:
       - echo "[ERROR] Local Renovate platform does not support applying updates."
       - exit 1
+
+  ####################
+  # Pre-commit hooks #
+  ####################
+
+  pre-commit:
+    desc: Run pre-commit hooks
+    cmds:
+      - task: prek
+
+  prek:
+    desc: Run pre-commit hooks with prek
+    cmds:
+      - prek -a
+
+  prek:check:
+    desc: Run prek in CI check mode (fail on modifications)
+    cmds:
+      - ./repo_scripts/prek-check.sh
