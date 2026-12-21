@@ -143,7 +143,7 @@ jobs:
         run: uv tool install prek
 
       - name: Run prek checks
-        run: ./repo_scripts/prek-check.sh
+        run: ./repo_scripts/codeql/run-precommit-hooks.sh
 
   ###########################
   # Required PR checks gate #
