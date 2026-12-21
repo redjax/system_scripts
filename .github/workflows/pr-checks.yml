@@ -14,10 +14,6 @@ on:
       - opened
       - synchronize
       - reopened
-    paths:
-      - ".shellcheckrc"
-      - "linux/bash/**/*.sh"
-      - "repo_scripts/**/*.sh"
 
   workflow_dispatch:
     inputs:
@@ -50,10 +46,44 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  ######################################################
+  # Determine whether shell quality checks are needed  #
+  ######################################################
+
+  changes:
+    name: Detect Changes
+    runs-on: ubuntu-latest
+    outputs:
+      shell: ${{ steps.filter.outputs.shell || steps.dispatch.outputs.shell }}
+
+    steps:
+      - name: Detect changed shell files
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            shell:
+              - '.shellcheckrc'
+              - 'linux/bash/**/*.sh'
+              - 'repo_scripts/**/*.sh'
+
+      - name: Enable checks for manual runs
+        id: dispatch
+        if: github.event_name == 'workflow_dispatch'
+        run: echo "shell=true" >> "$GITHUB_OUTPUT"
+
+  ######################
+  # Shell quality jobs #
+  ######################
+
   shellcheck:
     name: ShellCheck
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
     uses: redjax/PipelineTemplates/.github/workflows/shell-quality.yml@main
     with:
       pipelinetemplates-ref: ${{ inputs.pipelinetemplates-ref || 'main' }}
@@ -74,6 +104,8 @@ jobs:
 
   shellfmt:
     name: Shellfmt (dry run)
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
     uses: redjax/PipelineTemplates/.github/workflows/shell-quality.yml@main
     with:
       pipelinetemplates-ref: ${{ inputs.pipelinetemplates-ref || 'main' }}
@@ -92,3 +124,36 @@ jobs:
 
       shellfmt-artifact-name: system-scripts-shellfmt-results
       artifact-retention-days: 30
+
+  ############################
+  # Required branch gate job #
+  ############################
+
+  renovate-gate:
+    name: Renovate Gate
+    runs-on: ubuntu-latest
+    needs:
+      - changes
+      - shellcheck
+      - shellfmt
+    ## Run even when upstream jobs were skipped.
+    if: always()
+    steps:
+      - name: Check upstream results
+        if: >-
+          needs.changes.result != 'success' ||
+          (needs.shellcheck.result != 'success' && needs.shellcheck.result != 'skipped') ||
+          (needs.shellfmt.result != 'success' && needs.shellfmt.result != 'skipped')
+        run: |
+          echo "::error::One or more required PR checks failed."
+          echo "Changes:   ${{ needs.changes.result }}"
+          echo "ShellCheck: ${{ needs.shellcheck.result }}"
+          echo "Shellfmt:   ${{ needs.shellfmt.result }}"
+          exit 1
+
+      - name: Gate passed
+        run: |
+          echo "All PR checks passed."
+          echo "Changes:    ${{ needs.changes.result }}"
+          echo "ShellCheck: ${{ needs.shellcheck.result }}"
+          echo "Shellfmt:   ${{ needs.shellfmt.result }}"
