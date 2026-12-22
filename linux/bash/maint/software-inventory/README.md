@@ -5,12 +5,14 @@ Generate a Software Bill of Materials (SBOM) in JSON or [CycloneDX](https://cycl
 Supported managers:
 
 - Linux (`apt`/`dnf`/`pacman`)
-- [Homebrew]()
-- [Snap]()
-- [Flatpak]()
+- [Homebrew](`https://brew.sh/`)
+- [Snap](https://snapcraft.io/)
+- [Flatpak](https://flatpak.org/)
 - [uv](https://docs.astral.sh/uv)
-- [npm]()
-- [pnpm]()
+- [pipx](https://pipx.pypa.io/)
+- [mise](https://mise.jdx.dev)
+- [npm](https://www.npmjs.com/)
+- [pnpm](https://pnpm.io/)
 - Binaries in standard/popular paths:
   - `~/.local/bin`
   - `~/bin`
