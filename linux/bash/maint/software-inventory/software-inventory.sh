@@ -77,7 +77,7 @@ errexit() {
 }
 
 usage() {
-  cat <<EOF
+  cat << EOF
 Usage: $PROG [OPTIONS]
 
 Build a deduplicated inventory of user-installed software (SBOM) across package managers.
@@ -123,7 +123,7 @@ add_managers() {
   local raw="$1" item key id
   local -a items
 
-  IFS=',' read -ra items <<<"$raw"
+  IFS=',' read -ra items <<< "$raw"
 
   for item in "${items[@]}"; do
     key="${item//[[:space:]]/}"
@@ -144,70 +144,70 @@ add_managers() {
 ## Parse arguments
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -m | --pkg-manager | --pkg-managers)
-    require_arg "$@"
-    add_managers "$2"
+    -m | --pkg-manager | --pkg-managers)
+      require_arg "$@"
+      add_managers "$2"
 
-    shift 2
-    ;;
-  --pkg-manager=* | --pkg-managers=*)
-    ## Handle --arg=value syntax
-    add_managers "${1#*=}"
+      shift 2
+      ;;
+    --pkg-manager=* | --pkg-managers=*)
+      ## Handle --arg=value syntax
+      add_managers "${1#*=}"
 
-    shift
-    ;;
-  -f | --format)
-    require_arg "$@"
-    ## Lowercase format value
-    FORMAT="${2,,}"
+      shift
+      ;;
+    -f | --format)
+      require_arg "$@"
+      ## Lowercase format value
+      FORMAT="${2,,}"
 
-    shift 2
-    ;;
-  --format=*)
-    ## Handle --arg=value syntax
-    FORMAT="${1#*=}"
-    ## Lowercase format value
-    FORMAT="${FORMAT,,}"
+      shift 2
+      ;;
+    --format=*)
+      ## Handle --arg=value syntax
+      FORMAT="${1#*=}"
+      ## Lowercase format value
+      FORMAT="${FORMAT,,}"
 
-    shift
-    ;;
-  -o | --output)
-    require_arg "$@"
-    OUTFILE="$2"
+      shift
+      ;;
+    -o | --output)
+      require_arg "$@"
+      OUTFILE="$2"
 
-    shift 2
-    ;;
-  --output=*)
-    ## Handle --arg=value syntax
-    OUTFILE="${1#*=}"
+      shift 2
+      ;;
+    --output=*)
+      ## Handle --arg=value syntax
+      OUTFILE="${1#*=}"
 
-    shift
-    ;;
-  -a | --all)
-    ALL=true
+      shift
+      ;;
+    -a | --all)
+      ALL=true
 
-    shift
-    ;;
-  --list-managers)
-    list_managers
+      shift
+      ;;
+    --list-managers)
+      list_managers
 
-    exit 0
-    ;;
-  -h | --help)
-    usage
+      exit 0
+      ;;
+    -h | --help)
+      usage
 
-    exit 0
-    ;;
-  --)
-    shift
-    break
-    ;;
-  -*)
-    errexit "unknown option: $1"
-    ;;
-  *)
-    errexit "unexpected argument: $1"
-    ;;
+      exit 0
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -*)
+      errexit "unknown option: $1"
+      ;;
+    *)
+      errexit "unexpected argument: $1"
+      ;;
   esac
 done
 
@@ -228,7 +228,7 @@ esac
 
 ## Detect program/package manager is installed
 has() {
-  command -v "$1" &>/dev/null
+  command -v "$1" &> /dev/null
 }
 
 has jq || {
@@ -253,13 +253,13 @@ collect_dnf() {
   local t0 t name evr repo flag
   declare -A itime
 
-  t0="$(rpm -q --qf '%{INSTALLTIME}' filesystem 2>/dev/null)"
+  t0="$(rpm -q --qf '%{INSTALLTIME}' filesystem 2> /dev/null)"
   t0="${t0:-0}"
 
   while IFS=$'\t' read -r name t; do itime[$name]="$t"; done \
-    < <(rpm -qa --qf '%{NAME}\t%{INSTALLTIME}\n' 2>/dev/null)
+    < <(rpm -qa --qf '%{NAME}\t%{INSTALLTIME}\n' 2> /dev/null)
 
-  dnf repoquery --userinstalled --qf '%{name}\t%{evr}\t%{from_repo}\n' 2>/dev/null |
+  dnf repoquery --userinstalled --qf '%{name}\t%{evr}\t%{from_repo}\n' 2> /dev/null |
     sort -u |
     while IFS=$'\t' read -r name evr repo; do
       [[ -n "$name" ]] || continue
@@ -274,37 +274,37 @@ collect_dnf() {
 
 ## Gather packages installed with apt
 collect_apt() {
-  apt-mark showmanual 2>/dev/null | xargs -r dpkg-query -W -f='${Package}\t${Version}\t\t\n' 2>/dev/null | sort
+  apt-mark showmanual 2> /dev/null | xargs -r dpkg-query -W -f='${Package}\t${Version}\t\t\n' 2> /dev/null | sort
 }
 
 ## Gather packages installed with pacman on ark
 collect_pacman() {
-  pacman -Qe 2>/dev/null | awk '{print $1 "\t" $2}'
+  pacman -Qe 2> /dev/null | awk '{print $1 "\t" $2}'
 }
 
 ## Gather packages installed with homebrew
 collect_brew_formulae() {
-  brew leaves 2>/dev/null | xargs -r brew list --formula --versions 2>/dev/null | awk '{print $1 "\t" $NF}'
+  brew leaves 2> /dev/null | xargs -r brew list --formula --versions 2> /dev/null | awk '{print $1 "\t" $NF}'
 }
 
 ## Gather configured homebrew casks
 collect_brew_casks() {
-  brew list --cask --versions 2>/dev/null | awk '{print $1 "\t" $NF}'
+  brew list --cask --versions 2> /dev/null | awk '{print $1 "\t" $NF}'
 }
 
 ## Gather installed flatpaks
 collect_flatpak() {
-  flatpak list --app --columns=application,version,origin,name 2>/dev/null
+  flatpak list --app --columns=application,version,origin,name 2> /dev/null
 }
 
 ## Gather installed snaps
 collect_snap() {
-  snap list 2>/dev/null | awk 'NR>1 {print $1 "\t" $2 "\t" $5 "\t" $4}'
+  snap list 2> /dev/null | awk 'NR>1 {print $1 "\t" $2 "\t" $5 "\t" $4}'
 }
 
 ## Gather packages installed with Rust's Cargo package manager
 collect_cargo() {
-  cargo install --list 2>/dev/null | awk '
+  cargo install --list 2> /dev/null | awk '
     /^[^[:space:]]/ {
       v=$2; sub(/:$/, "", v); src=""
       if (match($0, /\(.*\)/)) src=substr($0, RSTART+1, RLENGTH-2)
@@ -316,10 +316,10 @@ collect_cargo() {
 collect_go() {
   local dir f
 
-  dir="$(go env GOBIN 2>/dev/null)"
+  dir="$(go env GOBIN 2> /dev/null)"
 
   if [[ -z "$dir" ]]; then
-    dir="$(go env GOPATH 2>/dev/null)"
+    dir="$(go env GOPATH 2> /dev/null)"
     dir="${dir%%:*}/bin"
   fi
 
@@ -329,7 +329,7 @@ collect_go() {
     [[ -f "$f" && -x "$f" ]] || continue
 
     ## source = module, detail = main package path
-    go version -m "$f" 2>/dev/null | awk -v n="$(basename "$f")" '
+    go version -m "$f" 2> /dev/null | awk -v n="$(basename "$f")" '
       $1=="path" {p=$2}
       $1=="mod"  {m=$2; v=$3}
       END { if (p) print n "\t" v "\t" m "\t" p }'
@@ -338,7 +338,7 @@ collect_go() {
 
 ## Gather packages installed with Python's pipx
 collect_pipx() {
-  pipx list --json 2>/dev/null | jq -r '
+  pipx list --json 2> /dev/null | jq -r '
     .venvs | to_entries[] |
     [.key, (.value.metadata.main_package.package_version // ""),
      (.value.metadata.main_package.package_or_url // "")] | @tsv'
@@ -346,19 +346,19 @@ collect_pipx() {
 
 ## Gather tools installed by uv
 collect_uv_tools() {
-  uv tool list 2>/dev/null | awk '/^[^-[:space:]]/ {print $1 "\t" $2}'
+  uv tool list 2> /dev/null | awk '/^[^-[:space:]]/ {print $1 "\t" $2}'
 }
 
 ## Gather Python versions managed by uv
 collect_uv_python() {
-  uv python list --only-installed --output-format json 2>/dev/null | jq -r '
+  uv python list --only-installed --output-format json 2> /dev/null | jq -r '
     .[] | select((.path // "") | test("/uv/python/")) |
     ["python", .version, (.path // ""), (.implementation // "")] | @tsv'
 }
 
 ## Gather tools installed with mise
 collect_mise() {
-  mise ls --json 2>/dev/null | jq -r '
+  mise ls --json 2> /dev/null | jq -r '
     to_entries[] | .key as $t | .value[] |
     [$t, (.version // ""), (.source.path? // ""), (.requested_version // ""),
      (if .active then "active" else "inactive" end)] | @tsv'
@@ -366,13 +366,13 @@ collect_mise() {
 
 ## Gather packages and tools installed with npm
 collect_npm() {
-  npm ls -g --depth=0 --json 2>/dev/null | jq -r '
+  npm ls -g --depth=0 --json 2> /dev/null | jq -r '
     (.dependencies // {}) | to_entries[] | [.key, (.value.version // "")] | @tsv'
 }
 
 ## Gather packages and tools installed with pnpm
 collect_pnpm() {
-  pnpm ls -g --depth=0 --json 2>/dev/null | jq -r '
+  pnpm ls -g --depth=0 --json 2> /dev/null | jq -r '
     .[] | (.dependencies // {}) | to_entries[] | [.key, (.value.version // "")] | @tsv'
 }
 
@@ -388,10 +388,10 @@ collect_manual() {
 
     seen+="$real "
 
-    find "$dir" -maxdepth 1 \( -type f -o -type l \) -executable -print0 2>/dev/null |
+    find "$dir" -maxdepth 1 \( -type f -o -type l \) -executable -print0 2> /dev/null |
       sort -z |
       while IFS= read -r -d '' f; do
-        sha="$(sha256sum -- "$f" 2>/dev/null | cut -d' ' -f1)"
+        sha="$(sha256sum -- "$f" 2> /dev/null | cut -d' ' -f1)"
         printf '%s\t\t%s\t%s\t\t%s\n' "$(basename "$f")" "$dir" \
           "$([[ -L "$f" ]] && readlink "$f")" "$sha"
       done
@@ -420,12 +420,12 @@ run_collector() {
   fi
 
   if has "$cmd"; then
-    "$fn" | to_ndjson "$id" >>"$RECORDS"
-    jq -nc --arg m "$id" '{manager:$m, status:"collected"}' >>"$STATUS"
+    "$fn" | to_ndjson "$id" >> "$RECORDS"
+    jq -nc --arg m "$id" '{manager:$m, status:"collected"}' >> "$STATUS"
   else
     ((${#SELECTED[@]} > 0)) && echo "$PROG: warning: '$cmd' requested but not installed" >&2
     jq -nc --arg m "$id" --arg c "$cmd" \
-      '{manager:$m, status:"skipped", reason:"\($c) not installed"}' >>"$STATUS"
+      '{manager:$m, status:"skipped", reason:"\($c) not installed"}' >> "$STATUS"
   fi
 }
 
@@ -461,7 +461,7 @@ collect_all() {
 #   $r records, $s collector statuses, $base dnf baseline names,
 #   $al name aliases, $owned/$noise/$libre regexes, $showall (-a),
 #   $distro_id/$distro_ver, $host/$user/$ts metadata.
-read -r -d '' JQ_BUILD <<'JQ' || true
+read -r -d '' JQ_BUILD << 'JQ' || true
 def norm: if .manager == "mise"
           then .name |= (sub("^[a-z0-9_-]+:"; "") | sub("^.*/"; ""))
           else . end;
@@ -535,7 +535,7 @@ JQ
 
 ## Converts the inventory JSON from JQ_BUILD into a CycloneDX 1.5 SBOM.
 #  The host machine is the top-level (device) component. Needs $uuid.
-read -r -d '' JQ_CDX <<'JQ' || true
+read -r -d '' JQ_CDX << 'JQ' || true
 {
   bomFormat: "CycloneDX", specVersion: "1.5",
   serialNumber: "urn:uuid:\($uuid)", version: 1,
@@ -564,7 +564,7 @@ JQ
 #  Output: a header and summary, the component table, then sections for tools
 #  installed via multiple managers, inactive versions (cleanup candidates),
 #  and unmanaged binaries.
-read -r -d '' JQ_TEXT <<'JQ' || true
+read -r -d '' JQ_TEXT << 'JQ' || true
 def row:
   "\(.name)\t\(.managers | join("+"))\t\((.versions | join(", ")) as $v | if $v == "" then "-" else $v end)";
 "Software inventory — \(.user)@\(.host) — \(.generated_at)",
@@ -602,14 +602,14 @@ build_json() {
 
   ## Read the distro ID (e.g. "fedora") from /etc/os-release
   distro_id="$(
-    . /etc/os-release 2>/dev/null
+    . /etc/os-release 2> /dev/null
     echo "${ID:-linux}"
   )"
 
   ## Detect OS version (e.g. "44"); empty if unavailable.
   #   e.g. ?distro=fedora-44.
   distro_ver="$(
-    . /etc/os-release 2>/dev/null
+    . /etc/os-release 2> /dev/null
     echo "${VERSION_ID:-}"
   )"
 
@@ -654,16 +654,16 @@ main() {
     json)
       printf '%s\n' "$json"
       ;;
-  cyclonedx)
-    printf '%s\n' "$json" | jq --arg uuid "$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen)" "$JQ_CDX"
-    ;;
-  text)
-    if has column; then
-      printf '%s\n' "$json" | jq -r "$JQ_TEXT" | column -t -s $'\t'
-    else
-      printf '%s\n' "$json" | jq -r "$JQ_TEXT"
-    fi
-    ;;
+    cyclonedx)
+      printf '%s\n' "$json" | jq --arg uuid "$(cat /proc/sys/kernel/random/uuid 2> /dev/null || uuidgen)" "$JQ_CDX"
+      ;;
+    text)
+      if has column; then
+        printf '%s\n' "$json" | jq -r "$JQ_TEXT" | column -t -s $'\t'
+      else
+        printf '%s\n' "$json" | jq -r "$JQ_TEXT"
+      fi
+      ;;
   esac
 }
 
