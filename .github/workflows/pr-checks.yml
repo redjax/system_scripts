@@ -1,7 +1,7 @@
 ---
-######################################################
-# Run shellcheck & shellfmt (in dry run mode) on PRs #
-######################################################
+##########################################
+# Run shellcheck, shellfmt & prek on PRs #
+##########################################
 
 name: PR Checks
 
@@ -125,17 +125,38 @@ jobs:
       shellfmt-artifact-name: system-scripts-shellfmt-results
       artifact-retention-days: 30
 
-  ############################
-  # Required branch gate job #
-  ############################
+  ######################
+  # Prek quality check #
+  ######################
 
-  renovate-gate:
-    name: Renovate Gate
+  prek:
+    name: Prek
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install prek
+        run: uv tool install prek
+
+      - name: Run prek checks
+        run: ./repo_scripts/codeql/run-precommit-hooks.sh
+
+  ###########################
+  # Required PR checks gate #
+  ###########################
+
+  pr-checks-gate:
+    name: PR Checks Gate
     runs-on: ubuntu-latest
     needs:
       - changes
       - shellcheck
       - shellfmt
+      - prek
     ## Run even when upstream jobs were skipped.
     if: always()
     steps:
@@ -143,17 +164,20 @@ jobs:
         if: >-
           needs.changes.result != 'success' ||
           (needs.shellcheck.result != 'success' && needs.shellcheck.result != 'skipped') ||
-          (needs.shellfmt.result != 'success' && needs.shellfmt.result != 'skipped')
+          (needs.shellfmt.result != 'success' && needs.shellfmt.result != 'skipped') ||
+          needs.prek.result != 'success'
         run: |
           echo "::error::One or more required PR checks failed."
-          echo "Changes:   ${{ needs.changes.result }}"
+          echo "Changes:    ${{ needs.changes.result }}"
           echo "ShellCheck: ${{ needs.shellcheck.result }}"
           echo "Shellfmt:   ${{ needs.shellfmt.result }}"
+          echo "Prek:       ${{ needs.prek.result }}"
           exit 1
 
       - name: Gate passed
         run: |
-          echo "All PR checks passed."
+          echo "All applicable PR checks passed."
           echo "Changes:    ${{ needs.changes.result }}"
           echo "ShellCheck: ${{ needs.shellcheck.result }}"
           echo "Shellfmt:   ${{ needs.shellfmt.result }}"
+          echo "Prek:       ${{ needs.prek.result }}"
