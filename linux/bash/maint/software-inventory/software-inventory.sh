@@ -637,10 +637,6 @@ build_json() {
 }
 
 main() {
-  echo
-  echo "Generating SBOM from available package managers"
-  echo
-
   collect_all
 
   local json
@@ -668,6 +664,10 @@ main() {
 }
 
 ## Run
+echo
+echo "Generating SBOM from available package managers"
+echo
+
 if [[ -n "$OUTFILE" ]]; then
   main | tee "$OUTFILE"
 else
