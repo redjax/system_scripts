@@ -600,19 +600,30 @@ JQ
 build_json() {
   local distro_id distro_ver aliases="{\"awscli\":\"aws\"}" base_arg=/dev/null
 
+  ## Read the distro ID (e.g. "fedora") from /etc/os-release
   distro_id="$(
     . /etc/os-release 2>/dev/null
     echo "${ID:-linux}"
   )"
 
+  ## Detect OS version (e.g. "44"); empty if unavailable.
+  #   e.g. ?distro=fedora-44.
   distro_ver="$(
     . /etc/os-release 2>/dev/null
     echo "${VERSION_ID:-}"
   )"
 
+  ## If the user has an aliases file, merge it over the defaults.
   [[ -f "$ALIAS_FILE" ]] && aliases="$(jq -c --argjson d "$aliases" '$d + .' "$ALIAS_FILE")"
+  ## Use the baseline file if it exists; otherwise keep /dev/null (empty).
   [[ -f "$BASELINE_FILE" ]] && base_arg="$BASELINE_FILE"
 
+  ## Run the JQ_BUILD program. -n means no stdin input; all data is passed in
+  #  as variables that the program reads as $name.
+  #    --arg      passes a string
+  #    --argjson  passes parsed JSON (booleans, objects)
+  #    --rawfile  passes a file's contents as one string
+  #    --slurpfile passes a file's JSON values as an array
   jq -n \
     --arg host "$(hostname)" --arg user "${USER:-$(id -un)}" --arg ts "$(date -u +%FT%TZ)" \
     --arg distro_id "$distro_id" --arg distro_ver "$distro_ver" \
