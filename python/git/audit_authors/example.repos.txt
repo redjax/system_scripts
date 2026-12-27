@@ -1,0 +1,5 @@
+# one URL per line; blank lines and # comments are ignored
+git@github.com:username/repo-name
+https://gitlab.com/username/repo
+ssh://git@codeberg.org/username/repo.git
+https://forgejo.example.com/group/subgroup/project.git   # inline comment

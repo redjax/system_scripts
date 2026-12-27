@@ -1,0 +1,76 @@
+urls:
+  tokens: # keyed by hostname; only used for https:// URLs
+    github.com:
+      env: GITHUB_TOKEN
+      username: x-access-token
+    gitlab.com:
+      env: GITLAB_TOKEN
+      username: oauth2
+    codeberg.org: # Forgejo/Gitea: any username works with a token
+      env: FORGEJO_TOKEN
+      username: token
+
+github:
+  api_url: https://api.github.com
+  per_page: 100
+
+  ## Which repositories to discover
+  visibility: all
+  affiliation:
+    - owner
+    - collaborator
+    - organization_member
+
+  ## Optional repository exclusions
+  exclude: []
+    ## Examples:
+    # - archived-repository
+    # - organization/test-project
+
+audit:
+  ## Every author/committer identity must match
+  #  at least one of these entries to be considered valid.
+  allowed_authors:
+    - name: "Jane Doe"
+      email: "jane@example.com"
+
+    - name: "Jane*" # glob: any name starting with "Jane"
+      email: "*@users.noreply.github.com" # GitHub noreply addresses
+
+    - name: "*" # any name, one specific address
+      email: "jane.doe@work.example"
+
+    ## Match upper and/or lowercase versions
+    #  This is not needed, you can set case_sensitive_name = false
+    #  in the configuration or environment for the same effect.
+    - name: "[Jj]ane [Dd]oe"
+      email: "[Jj][Aa][Nn][Ee]@example.com"
+
+    ## Escape [ ] characters, i.e. renovate[bot]
+    - name: "renovate[[]bot]"
+      email: "*+renovate[[]bot]@users.noreply.github.com"
+
+  ## Whether matching is case-sensitive
+  case_sensitive_name: false
+  case_sensitive_email: false
+
+  ## Inspect all commits reachable from fetched refs
+  inspect_all_refs: true
+
+output:
+  directory: reports
+  filename: author-audit.json
+  mode: timestamped # timestamped | overwrite (| merged, only with per_repo: false)
+  per_repo:
+    true # true  -> reports/github/<owner>/<repo>/<timestamp>-author-audit.json
+    # false -> reports/<timestamp>-author-audit.json
+  repo_path: "{provider}/{owner}/{repo}"
+  csv:
+    enabled: false # or use --csv per run
+    filename: author-audit-identities.csv # in output.directory
+    path: null # set for an exact location
+
+cache:
+  enabled: true
+  path: .cache/audit.sqlite
+  repo_list_ttl: 3600
