@@ -69,6 +69,9 @@ def load_config(path: str) -> dict:
     git.setdefault("timeout", 900)          # seconds per clone; 0 or null = no limit
     git.setdefault("partial_clone", True)   # --filter=blob:none
 
+    scan = cfg.setdefault("scan", {})
+    scan.setdefault("workers", 4)    # parallel clones; 1 = sequential
+
     return cfg
 
 

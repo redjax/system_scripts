@@ -57,6 +57,13 @@ audit:
   ## Inspect all commits reachable from fetched refs
   inspect_all_refs: true
 
+git:
+  timeout: 900          # seconds per clone; 0 = no limit
+  partial_clone: true   # blobless mirror clones (--filter=blob:none)
+
+scan:
+  workers: 4 # parallel clones; 1 = sequential. CLI: -j N
+
 output:
   directory: reports
   filename: author-audit.json
