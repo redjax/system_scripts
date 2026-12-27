@@ -1,0 +1,49 @@
+---
+version: "3"
+
+tasks:
+  export-requirements:
+    desc: Export production dependencies
+    cmds:
+      - uv export --no-dev --no-emit-project --format requirements.txt --output-file requirements.txt
+    sources:
+      - pyproject.toml
+      - uv.lock
+    generates:
+      - requirements.txt
+
+  export-requirements:all:
+    desc: Export all dependencies, groups, and extras
+    cmds:
+      - uv export --all-groups --all-extras --format requirements.txt --output-file requirements.txt
+    sources:
+      - pyproject.toml
+      - uv.lock
+    generates:
+      - requirements.txt
+
+  export:
+    desc: Alias for export-requirements
+    cmds:
+      - task: export-requirements
+
+  export:all:
+    desc: Alias for export-requirements:all
+    cmds:
+      - task: export-requirements:all
+
+  lint:
+    desc: Lint Python files with Ruff
+    cmds:
+      - uv run ruff check --fix .
+
+  format:
+    desc: Format Python files with Ruff
+    cmds:
+      - uv run ruff format .
+
+  validate:
+    desc: Lint and format Python files
+    cmds:
+      - task: lint
+      - task: format
