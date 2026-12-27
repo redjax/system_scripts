@@ -10,7 +10,7 @@ from .identities import summarize_identities
 log = logging.getLogger(__name__)
 
 
-def scan_repository(repository, cfg, provider, cache) -> dict:
+def scan_repository(repository, cfg, provider, cache, label: str = "") -> dict:
     """Scan one normalized repository dict.
 
     Required keys: full_name, clone_url, version (change marker, may be None).
@@ -20,19 +20,22 @@ def scan_repository(repository, cfg, provider, cache) -> dict:
     version = repository.get("version")
 
     cached = cache.get_scan(full_name, version)
-
     if cached:
-        log.info("Using cached scan for %s", full_name)
+        log.info("%sUsing cached scan for %s", label, full_name)
         refs, commits = cached["refs"], cached["commits"]
 
     else:
-        log.info("Scanning %s", full_name)
+        log.info("%sScanning %s", label, full_name)
 
         with tempfile.TemporaryDirectory(prefix="author-audit-") as tmp:
             path = Path(tmp) / "repository.git"
 
             gitops.clone_mirror(
-                repository["clone_url"], path, provider.git_env(repository)
+                repository["clone_url"],
+                path,
+                provider.git_env(repository),
+                timeout=cfg["git"]["timeout"],
+                partial=cfg["git"]["partial_clone"],
             )
 
             refs, commits = gitops.get_refs(path), gitops.get_commits(path)

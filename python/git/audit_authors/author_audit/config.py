@@ -65,6 +65,10 @@ def load_config(path: str) -> dict:
     cache.setdefault("path", ".cache/audit.sqlite")
     cache.setdefault("repo_list_ttl", 3600)
 
+    git = cfg.setdefault("git", {})
+    git.setdefault("timeout", 900)          # seconds per clone; 0 or null = no limit
+    git.setdefault("partial_clone", True)   # --filter=blob:none
+
     return cfg
 
 

@@ -42,14 +42,37 @@ def auth_env(base_url: str, username: str, token: str) -> dict:
 ############
 
 
-def run_git(args, cwd=None, env=None):
-    return subprocess.run(
-        ["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True
-    )
+def run_git(args, cwd=None, env=None, timeout=None):
+    try:
+        return subprocess.run(
+            ["git", *args],
+            cwd=cwd,
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=timeout or None,
+        )
+
+    except subprocess.CalledProcessError as e:
+        detail = (e.stderr or "").strip().splitlines()
+
+        raise RuntimeError(
+            f"git {args[0]} failed ({e.returncode}): "
+            f"{detail[-1] if detail else 'no output'}"
+        ) from None
+
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"git {args[0]} timed out after {timeout}s") from None
 
 
-def clone_mirror(clone_url, destination, env):
-    run_git(["clone", "--mirror", "--quiet", clone_url, str(destination)], env=env)
+def clone_mirror(clone_url, destination, env, timeout=None, partial=True):
+    args = ["clone", "--mirror", "--quiet"]
+
+    if partial:
+        args.append("--filter=blob:none")
+
+    run_git([*args, clone_url, str(destination)], env=env, timeout=timeout)
 
 
 def get_refs(path):

@@ -38,8 +38,9 @@ def _output_path(directory: Path, filename: str, mode: str, now: datetime) -> Pa
 def write_json_atomic(path: Path, data) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
 
-    with tmp.open("w") as f:
-        json.dump(data, f, indent=2)
+    with tmp.open("w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+        f.write("\n")
 
     tmp.replace(path)
 
@@ -113,8 +114,11 @@ def write_report(cfg: dict, report: dict, now: datetime | None = None) -> Path:
     history = {"runs": [], "repositories": {}, "identities": {}}
 
     if path.exists():
-        with path.open() as f:
-            history = json.load(f)
+        try:
+            with path.open(encoding="utf-8") as f:
+                history = json.load(f)
+        except json.JSONDecodeError:
+            path.replace(path.with_suffix(path.suffix + ".corrupt"))
 
     stamp = now.isoformat(timespec="seconds")
     history["runs"].append({"timestamp": stamp, **report["summary"]})

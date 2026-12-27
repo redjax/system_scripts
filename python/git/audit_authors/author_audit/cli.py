@@ -207,33 +207,48 @@ def run_audit(args, cfg, provider, cache, started) -> int:
 
     statistics = IdentityStatistics()
     results, errors, written = [], [], []
+    interrupted = False
+    total = len(repositories)
 
-    for repository in repositories:
-        try:
-            result = scan_repository(repository, cfg, provider, cache)
-            statistics.add_repository(result)
-            results.append(result)
+    try:
+        for n, repository in enumerate(repositories, 1):
+            try:
+                result = scan_repository(
+                    repository, cfg, provider, cache, label=f"[{n}/{total}] "
+                )
+                statistics.add_repository(result)
+                results.append(result)
 
-            if per_repo and not (
-                args.unmatched_only and not result["unmatched_commit_count"]
-            ):
-                path = write_repo_report(cfg, result, started)
-                written.append(path)
-                log.debug("  Report: %s", path)
+                if per_repo and not (
+                    args.unmatched_only and not result["unmatched_commit_count"]
+                ):
+                    path = write_repo_report(cfg, result, started)
+                    written.append(path)
+                    log.debug("  Report: %s", path)
 
-            c = result["coverage"]
+                c = result["coverage"]
 
-            log.info(
-                "  Branches: %d, Tags: %d, Commits: %d, Unmatched: %d",
-                c["branch_count"],
-                c["tag_count"],
-                c["unique_commits_inspected"],
-                result["unmatched_commit_count"],
-            )
+                log.info(
+                    "  Branches: %d, Tags: %d, Commits: %d, Unmatched: %d",
+                    c["branch_count"],
+                    c["tag_count"],
+                    c["unique_commits_inspected"],
+                    result["unmatched_commit_count"],
+                )
 
-        except Exception as error:
-            log.error("  Error scanning %s: %s", repository["full_name"], error)
-            errors.append({"repository": repository["full_name"], "error": str(error)})
+            except Exception as error:
+                log.error("  Error scanning %s: %s", repository["full_name"], error)
+                errors.append(
+                    {"repository": repository["full_name"], "error": str(error)}
+                )
+
+    except KeyboardInterrupt:
+        interrupted = True
+        log.warning(
+            "\nInterrupted after %d/%d repositories; writing partial results.",
+            len(results) + len(errors),
+            total,
+        )
 
     report = build_report(
         cfg,
@@ -269,6 +284,9 @@ def run_audit(args, cfg, provider, cache, started) -> int:
 
     for path in written:
         log.info("  %s", path)
+
+    if interrupted:
+        return 130
 
     return 1 if errors and not results else 0
 
