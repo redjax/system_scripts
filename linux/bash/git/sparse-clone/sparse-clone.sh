@@ -4,88 +4,105 @@ set -euo pipefail
 ############################################################################################
 # Guided sparse clones of git repositories.                                                #
 #                                                                                          #
-# Wraps the git sparse-checkout flow, prompting the user for any missing inputs.           #
+# Wraps the git partial-clone + sparse-checkout flow, prompting for any missing inputs.    #
 #                                                                                          #
-# For example, turns this series of commands...                                            #
-#   git clone --no-checkout git@github.com:username/repo-name local_clone_path             #
-#   cd local_clone_path                                                                    #
-#   git sparse-checkout init --cone                                                        #
-#   git sparse-checkout set path1 path2/path3 path2/path4/path5                            #
-#   git checkout feat/branch-name (or main).                                               #
+# Turns this series of commands...                                                         #
+#   git clone --no-checkout --filter=blob:none --sparse -b BRANCH REPO DEST                #
+#   git -C DEST sparse-checkout set path1 path2/path3 path2/path4/path5                    #
+#   git -C DEST checkout BRANCH                                                            #
 #                                                                                          #
-# ...into a series of prompts for user inputs, and automation around the steps in between. #
+# ...into a series of prompts, with automation around the steps in between.                #
 #                                                                                          #
 # Run this script with -h or --help to see usage instructions.                             #
 ############################################################################################
 
+PROG="${0##*/}"
 REPO=""
 DESTINATION=""
 BRANCH=""
 SPARSE_PATHS=()
+CREATED_DESTINATION=0
 
-CWD="$(pwd)"
-trap 'cd "${CWD}"' EXIT
+## Remove a partially created clone if the script fails after creating it
+cleanup() {
+  local status=$?
+  if [[ $status -ne 0 && $CREATED_DESTINATION -eq 1 && -n "$DESTINATION" ]]; then
+    echo "[ERROR] Failed; removing partial clone: $DESTINATION" >&2
+    rm -rf -- "$DESTINATION"
+  fi
+}
+trap cleanup EXIT
+
+errexit() {
+  echo "[ERROR] $*" >&2
+  exit 1
+}
 
 usage() {
   cat << EOF
 Usage:
-  ${0##*/} [OPTIONS]
+  ${PROG} [OPTIONS]
 
 Options:
   -r, --repo         URL     Git repository URL
-  -d, --destination  DIR     Local clone destination
-  -b, --branch       BRANCH  Branch to check out (default: main)
-  -p, --path         PATH    Sparse checkout path (repeatable)
+  -d, --destination  DIR     Local clone destination (default: repository name)
+  -b, --branch       BRANCH  Branch to check out (default: the remote's default branch)
+  -p, --path         PATH    Sparse checkout directory (repeatable)
   -h, --help                 Display this help message
 
 Examples:
-  ${0##*/} \\
+  ${PROG} \\
     -r git@github.com:user/repo.git \\
     -d my-repo -b main \\
     -p path1 \\
     -p path2/path3
 
-  ## Script will prompt for local directory and path(s) to checkout
-  ${0##*/} -r git@github.com:user/repo.git
+  ## Script will prompt for destination, branch, and path(s) to check out
+  ${PROG} -r git@github.com:user/repo.git
 EOF
+}
+
+## Require a value after an option
+require_arg() {
+  [[ $2 -ge 2 ]] || errexit "Missing value for $1."
+}
+
+## Prompt only when stdin is a terminal
+prompt() {
+  [[ -t 0 ]] || errexit "$2 not provided and input is not a terminal."
+  local reply
+  read -r -p "$1" reply
+  printf '%s' "$reply"
+}
+
+## Strip leading ./ and trailing slashes
+normalize_path() {
+  local p="$1"
+  while [[ "$p" == ./* ]]; do p="${p#./}"; done
+  while [[ "$p" == */ ]]; do p="${p%/}"; done
+  printf '%s' "$p"
 }
 
 ## Parse command-line arguments
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -r | --repo)
-      [[ $# -ge 2 ]] || {
-        echo "[ERROR] Missing repository URL." >&2
-        exit 1
-      }
-
+      require_arg "$1" $#
       REPO="$2"
       shift 2
       ;;
     -d | --destination)
-      [[ $# -ge 2 ]] || {
-        echo "[ERROR] Missing destination." >&2
-        exit 1
-      }
-
+      require_arg "$1" $#
       DESTINATION="$2"
       shift 2
       ;;
     -b | --branch)
-      [[ $# -ge 2 ]] || {
-        echo "[ERROR] Missing branch." >&2
-        exit 1
-      }
-
+      require_arg "$1" $#
       BRANCH="$2"
       shift 2
       ;;
     -p | --path)
-      [[ $# -ge 2 ]] || {
-        echo "[ERROR] Missing sparse path." >&2
-        exit 1
-      }
-
+      require_arg "$1" $#
       SPARSE_PATHS+=("$2")
       shift 2
       ;;
@@ -94,76 +111,60 @@ while [[ $# -gt 0 ]]; do
       exit 0
       ;;
     *)
-      echo "Unknown option: $1"
-      usage
-
+      echo "[ERROR] Unknown option: $1" >&2
+      usage >&2
       exit 1
       ;;
   esac
 done
 
 ## Verify Git is installed
-if ! command -v git &> /dev/null; then
-  echo "[ERROR] Git is not installed." >&2
-  exit 1
-fi
+command -v git > /dev/null 2>&1 || errexit "Git is not installed."
 
-## Prompt for missing repository URL
+## Repository URL
 if [[ -z "$REPO" ]]; then
-  read -r -p "Repository URL: " REPO
+  REPO="$(prompt "Repository URL: " "Repository URL")"
 fi
+[[ -n "$REPO" ]] || errexit "Repository URL is required."
 
-if [[ -z "$REPO" ]]; then
-  echo "[ERROR] Repository URL is required." >&2
-  exit 1
-fi
-
-## Prompt for missing destination
+## Destination (defaults to the repository name)
 if [[ -z "$DESTINATION" ]]; then
-  read -r -p "Local clone destination: " DESTINATION
+  default_dest="$(basename "${REPO%/}" .git)"
+  DESTINATION="$(prompt "Local clone destination [${default_dest}]: " "Destination")"
+  DESTINATION="${DESTINATION:-$default_dest}"
 fi
+[[ -n "$DESTINATION" ]] || errexit "Destination is required."
 
-if [[ -z "$DESTINATION" ]]; then
-  echo "[ERROR] Destination is required." >&2
-  exit 1
-fi
+## Fail early if the destination exists
+[[ ! -e "$DESTINATION" ]] || errexit "Destination already exists: $DESTINATION"
 
-## Prompt for missing branch
+## Branch (blank means the remote's default branch)
 if [[ -z "$BRANCH" ]]; then
-  read -r -p "Branch [main]: " BRANCH
-  BRANCH="${BRANCH:-main}"
+  BRANCH="$(prompt "Branch [remote default]: " "Branch")"
 fi
 
-## Prompt for sparse checkout paths if none were provided
+## Sparse paths: one per line, so paths may contain spaces
 if [[ ${#SPARSE_PATHS[@]} -eq 0 ]]; then
   echo
-  echo "Enter sparse checkout paths."
-  echo "You can enter multiple space-separated paths per line."
+  echo "Enter sparse checkout directories, one per line."
   echo "Press ENTER on an empty line when finished."
 
   while true; do
-    read -r -p "Paths: " PATH_INPUT
-
-    [[ -z "$PATH_INPUT" ]] && break
-
-    ## Split space-separated paths into an array
-    read -r -a INPUT_PATHS <<< "$PATH_INPUT"
-
-    SPARSE_PATHS+=("${INPUT_PATHS[@]}")
+    path_input="$(prompt "Path: " "Sparse checkout paths")"
+    [[ -z "$path_input" ]] && break
+    SPARSE_PATHS+=("$path_input")
   done
 fi
 
-## Require at least one sparse checkout path
-if [[ ${#SPARSE_PATHS[@]} -eq 0 ]]; then
-  echo "[ERROR] At least one sparse checkout path is required." >&2
-  exit 1
-fi
+## Normalize paths and drop empties
+NORMALIZED_PATHS=()
+for p in "${SPARSE_PATHS[@]}"; do
+  p="$(normalize_path "$p")"
+  [[ -n "$p" ]] && NORMALIZED_PATHS+=("$p")
+done
+SPARSE_PATHS=("${NORMALIZED_PATHS[@]}")
 
-## Check destination
-if [[ -e "$DESTINATION" ]]; then
-  echo "[ERROR] Destination already exists: $DESTINATION"
-  exit 1
-fi
+[[ ${#SPARSE_PATHS[@]} -gt 0 ]] || errexit "At least one sparse checkout path is required."
 
 ## Display configuration
 echo
@@ -172,48 +173,48 @@ echo " Sparse Git Clone Configuration"
 echo "=================================="
 echo "Repository:  $REPO"
 echo "Destination: $DESTINATION"
-echo "Branch:      $BRANCH"
+echo "Branch:      ${BRANCH:-<remote default>}"
 echo "Paths:"
-
 printf '  - %s\n' "${SPARSE_PATHS[@]}"
-
 echo "=================================="
 echo
 
-## Clone repository without checking out files
-echo "[1/4] Cloning repository"
+## Clone (partial + sparse, no checkout yet)
+echo "[1/3] Cloning repository"
 
-git clone --no-checkout "$REPO" "$DESTINATION"
+clone_args=(--no-checkout --filter=blob:none --sparse)
+[[ -n "$BRANCH" ]] && clone_args+=(-b "$BRANCH")
 
-cd "$DESTINATION"
+CREATED_DESTINATION=1
+git clone "${clone_args[@]}" -- "$REPO" "$DESTINATION"
 
-echo
-
-## Initialize sparse checkout
-echo "[2/4] Initializing sparse checkout"
-
-git sparse-checkout init --cone
-
-echo
-
-## Configure sparse checkout paths
-echo "[3/4] Configuring sparse checkout paths"
-
-git sparse-checkout set "${SPARSE_PATHS[@]}"
+## Resolve the branch name if none was given
+if [[ -z "$BRANCH" ]]; then
+  BRANCH="$(git -C "$DESTINATION" symbolic-ref --short HEAD)"
+fi
 
 echo
 
-## Check out requested branch
-echo "[4/4] Checking out branch: $BRANCH"
+## Configure sparse checkout paths (read from stdin to be safe with odd names)
+echo "[2/3] Configuring sparse checkout paths"
 
-git checkout "$BRANCH"
+printf '%s\n' "${SPARSE_PATHS[@]}" | git -C "$DESTINATION" sparse-checkout set --cone --stdin
+
+echo
+
+## Check out the branch
+echo "[3/3] Checking out branch: $BRANCH"
+
+git -C "$DESTINATION" checkout "$BRANCH"
+
+CREATED_DESTINATION=0
 
 ## Print summary
 echo
 echo "=================================="
 echo " Sparse clone completed"
 echo "=================================="
-echo "Local path: $(pwd)"
+echo "Local path: $(cd "$DESTINATION" && pwd)"
 echo "Branch:     $BRANCH"
 echo "Paths:"
 printf '  - %s\n' "${SPARSE_PATHS[@]}"
