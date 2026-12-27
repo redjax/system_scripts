@@ -17,7 +17,7 @@ from author_audit.report import (
     write_repo_report,
     write_report,
 )
-from author_audit.scanner import scan_repository
+from author_audit.scanner import scan_repositories
 
 import yaml
 
@@ -64,6 +64,10 @@ examples:
   Inspect the merged configuration:
     uv run audit.py --show-config
 
+  Scan with 8 parallel clones, or force sequential:
+    uv run audit.py -j 8
+    uv run audit.py -j 1
+
 repos.txt format (one URL per line, # starts a comment):
   git@github.com:username/repo-name
   https://gitlab.com/username/repo
@@ -73,6 +77,13 @@ environment:
   GITHUB_TOKEN    GitHub API/clone token (name set by github.token_env)
 """
 
+def positive_int(value: str) -> int:
+    number = int(value)
+
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be 1 or greater")
+
+    return number
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
@@ -164,6 +175,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Write a CSV of identities per scanned repository",
     )
 
+    p.add_argument(
+        "-j",
+        "--jobs",
+        type=positive_int,
+        metavar="N",
+        help="Number of repositories to clone in parallel (config: scan.workers)",
+    )
+
     return p
 
 
@@ -207,33 +226,65 @@ def run_audit(args, cfg, provider, cache, started) -> int:
 
     statistics = IdentityStatistics()
     results, errors, written = [], [], []
+    interrupted = False
+    total = len(repositories)
+    workers = args.jobs or cfg["scan"]["workers"]
+    done = 0
 
-    for repository in repositories:
-        try:
-            result = scan_repository(repository, cfg, provider, cache)
-            statistics.add_repository(result)
-            results.append(result)
+    if total > 1 and workers > 1:
+        log.info("Scanning with up to %d parallel clones", workers)
 
-            if per_repo and not (
-                args.unmatched_only and not result["unmatched_commit_count"]
-            ):
-                path = write_repo_report(cfg, result, started)
-                written.append(path)
-                log.debug("  Report: %s", path)
+    try:
+        for outcome in scan_repositories(
+            repositories, cfg, provider, cache, workers
+        ):
+            done += 1
+            name = outcome.repository["full_name"]
+            label = f"[{done}/{total}] {name}"
 
-            c = result["coverage"]
+            if outcome.error is not None:
+                log.error("%s: ERROR %s", label, outcome.error)
+                errors.append({"repository": name, "error": str(outcome.error)})
+                continue
 
-            log.info(
-                "  Branches: %d, Tags: %d, Commits: %d, Unmatched: %d",
-                c["branch_count"],
-                c["tag_count"],
-                c["unique_commits_inspected"],
-                result["unmatched_commit_count"],
-            )
+            try:
+                result = outcome.result
+                statistics.add_repository(result)
+                results.append(result)
 
-        except Exception as error:
-            log.error("  Error scanning %s: %s", repository["full_name"], error)
-            errors.append({"repository": repository["full_name"], "error": str(error)})
+                if per_repo and not (
+                    args.unmatched_only and not result["unmatched_commit_count"]
+                ):
+                    path = write_repo_report(cfg, result, started)
+                    written.append(path)
+                    log.debug("  Report: %s", path)
+
+                c = result["coverage"]
+
+                log.info(
+                    "%s%s  Branches: %d, Tags: %d, Commits: %d, Unmatched: %d",
+                    label,
+                    " (cached)" if outcome.cached else "",
+                    c["branch_count"],
+                    c["tag_count"],
+                    c["unique_commits_inspected"],
+                    result["unmatched_commit_count"],
+                    )
+            except Exception as error:
+                log.error("%s: ERROR %s", label, error)
+                errors.append({"repository": name, "error": str(error)})
+
+    except KeyboardInterrupt:
+        interrupted = True
+        log.warning(
+            "\nInterrupted after %d/%d repositories; writing partial results.",
+            done,
+            total,
+        )
+
+    results.sort(key=lambda r: r["repository"].casefold())
+    errors.sort(key=lambda e: e["repository"].casefold())
+    written.sort()
 
     report = build_report(
         cfg,
@@ -269,6 +320,9 @@ def run_audit(args, cfg, provider, cache, started) -> int:
 
     for path in written:
         log.info("  %s", path)
+
+    if interrupted:
+        return 130
 
     return 1 if errors and not results else 0
 
